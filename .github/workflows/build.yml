@@ -36,7 +36,7 @@ jobs:
 
       - name: Configure (macOS, universal)
         if: runner.os == 'macOS'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
 
       - name: Configure (Windows)
         if: runner.os == 'Windows'
@@ -86,7 +86,13 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then
             # ad-hoc sign every bundle so Apple Silicon hosts will load them
             for b in pkg/Bridge/*; do codesign --force --deep --sign - "$b"; codesign --verify --deep --strict "$b"; done
-            for b in pkg/Bridge/*; do lipo -info "$(find "$b/Contents/MacOS" -type f | head -n1)"; done
+            for b in pkg/Bridge/*; do
+              bin=$(find "$b/Contents/MacOS" -type f | head -n1)
+              lipo -info "$bin"
+              vtool -show-build -arch arm64 "$bin" | grep -E "minos|platform"
+              minos=$(vtool -show-build -arch arm64 "$bin" | awk '/minos/{print $2}')
+              [ "${minos%%.*}" -le 11 ] || { echo "minimum macOS is $minos, expected 11"; exit 1; }
+            done
           fi
           cp packaging/INSTALL-${{ matrix.name }}.txt pkg/Bridge/INSTALL.txt
           cd pkg
