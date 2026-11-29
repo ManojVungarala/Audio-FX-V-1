@@ -74,14 +74,49 @@ jobs:
           killall -9 AudioComponentRegistrar || true
           auval -v aufx Brg1 Brau
 
-      - name: Collect artefacts
+      - name: Package (keeps permissions, symlinks and signatures)
         shell: bash
         run: |
-          mkdir -p dist
-          find build -type d \( -name "Bridge.vst3" -o -name "Bridge.component" \) -path "*Release*" -prune -exec cp -R {} dist/ \;
-          find build \( -name "Bridge.clap" \) -path "*Release*" -prune -exec cp -R {} dist/ \;
+          set -e
+          rm -rf dist pkg && mkdir -p dist pkg/Bridge
+          for b in Bridge.vst3 Bridge.component Bridge.clap; do
+            src=$(find build -name "$b" -path "*Release*" -prune | head -n1 || true)
+            [ -n "$src" ] && cp -R "$src" pkg/Bridge/
+          done
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # ad-hoc sign every bundle so Apple Silicon hosts will load them
+            for b in pkg/Bridge/*; do codesign --force --deep --sign - "$b"; codesign --verify --deep --strict "$b"; done
+            for b in pkg/Bridge/*; do lipo -info "$(find "$b/Contents/MacOS" -type f | head -n1)"; done
+          fi
+          cp packaging/INSTALL-${{ matrix.name }}.txt pkg/Bridge/INSTALL.txt
+          cd pkg
+          if [ "$RUNNER_OS" = "macOS" ]; then ditto -c -k --keepParent Bridge ../dist/Bridge-${{ matrix.name }}.zip
+          elif [ "$RUNNER_OS" = "Windows" ]; then 7z a -tzip ../dist/Bridge-${{ matrix.name }}.zip Bridge > /dev/null
+          else zip -qry ../dist/Bridge-${{ matrix.name }}.zip Bridge; fi
+          ls -la ../dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: Bridge-${{ matrix.name }}
+          path: dist/Bridge-${{ matrix.name }}.zip
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
           path: dist
+          merge-multiple: true
+      - name: Publish prototype pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=prototype-${GITHUB_REF_NAME//\//-}
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Bridge prototype ($GITHUB_REF_NAME, ${GITHUB_SHA::7})" \
+            --notes "Unsigned test builds. Unzip, then follow INSTALL.txt inside the zip."

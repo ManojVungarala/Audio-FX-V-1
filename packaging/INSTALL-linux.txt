@@ -1,0 +1,7 @@
+Bridge prototype - Linux x86_64 (glibc 2.39+, e.g. Ubuntu 24.04)
+
+  mkdir -p ~/.vst3 ~/.clap
+  cp -r Bridge.vst3 ~/.vst3/
+  cp Bridge.clap ~/.clap/
+
+Then rescan plug-ins in your DAW. Bridge shows up under "Bridge Audio".

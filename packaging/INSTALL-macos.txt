@@ -1,0 +1,19 @@
+Bridge prototype - macOS (Apple Silicon + Intel)
+
+1. Copy the plugin bundles (each is a folder that Finder shows as a single file):
+     Bridge.component  ->  ~/Library/Audio/Plug-Ins/Components/
+     Bridge.vst3       ->  ~/Library/Audio/Plug-Ins/VST3/
+     Bridge.clap       ->  ~/Library/Audio/Plug-Ins/CLAP/
+   (~/Library is hidden: in Finder press Cmd+Shift+G and paste the path.)
+
+2. These are test builds without an Apple certificate. Remove the download
+   quarantine once, in Terminal:
+     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins
+
+3. Rescan in your DAW:
+   - Logic / GarageBand: quit and reopen; Logic checks new AUs at launch.
+     If it says "failed validation": Logic > Settings > Plug-in Manager > Reset & Rescan.
+   - Ableton Live: Settings > Plug-ins > enable "Use VST3 Plug-in System Folders" (and AU), then Rescan.
+   - Bitwig / Reaper / Studio One: rescan plug-ins in preferences.
+
+Bridge shows up under the manufacturer "Bridge Audio".

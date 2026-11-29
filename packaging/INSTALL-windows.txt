@@ -1,0 +1,13 @@
+Bridge prototype - Windows x64
+
+1. Copy:
+     Bridge.vst3  ->  C:\Program Files\Common Files\VST3\
+     Bridge.clap  ->  C:\Program Files\Common Files\CLAP\
+   Copy Bridge.vst3 as a whole (it is a folder); do not copy the outer "Bridge" folder.
+
+2. Rescan in your DAW:
+   - Ableton Live: Options > Preferences > Plug-ins > turn on "Use VST3 Plug-in System Folders", then Rescan.
+   - FL Studio: Options > Manage plugins > Find plugins.
+   - Reaper / Bitwig / Studio One / Cubase: rescan plug-ins in preferences.
+
+Bridge shows up under the manufacturer "Bridge Audio".
