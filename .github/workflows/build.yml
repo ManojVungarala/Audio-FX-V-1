@@ -1,0 +1,87 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-24.04
+          - name: macos
+            os: macos-14
+          - name: windows
+            os: windows-2022
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Configure (macOS, universal)
+        if: runner.os == 'macOS'
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja || true
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Offline DSP tests
+        shell: bash
+        run: |
+          BIN=$(find build -type f \( -name BridgeTests -o -name BridgeTests.exe \) -path "*Release*" | head -n1)
+          "$BIN"
+
+      - name: pluginval (VST3)
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip; unzip -o pv.zip; PV=./pluginval ;;
+            macOS)   curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; unzip -o pv.zip; PV=./pluginval.app/Contents/MacOS/pluginval ;;
+            Windows) curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip; unzip -o pv.zip; PV=./pluginval.exe ;;
+          esac
+          VST3=$(find build -type d -name "Bridge.vst3" -path "*Release*" | head -n1)
+          $PV --strictness-level 10 --skip-gui-tests --validate-in-process --timeout-ms 900000 --validate "$VST3"
+
+      - name: auval (AU)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$(find build -type d -name 'Bridge.component' | head -n1)" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Brg1 Brau
+
+      - name: Collect artefacts
+        shell: bash
+        run: |
+          mkdir -p dist
+          find build -type d \( -name "Bridge.vst3" -o -name "Bridge.component" \) -path "*Release*" -prune -exec cp -R {} dist/ \;
+          find build \( -name "Bridge.clap" \) -path "*Release*" -prune -exec cp -R {} dist/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bridge-${{ matrix.name }}
+          path: dist
